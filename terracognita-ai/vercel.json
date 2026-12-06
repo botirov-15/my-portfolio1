@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/geography/query.js": {
+      "maxDuration": 30
+    }
+  }
+}
