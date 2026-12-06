@@ -27,13 +27,16 @@ module.exports = async function handler(req, res) {
   }
 
   const languageName = { uz: "Uzbek (Latin)", en: "English", ru: "Russian" }[language];
-  const prompt = [
+  const systemInstruction = [
     "You are TerraCognita AI, a careful geography and Earth-science research assistant.",
     "Answer in " + languageName + ".",
     "Be accurate, structured and concise. Distinguish measured facts from estimates.",
     "Do not invent statistics, dates, coordinates or citations. If uncertain, say so.",
     "Use Google Search grounding when available. Prefer official and scientific sources such as UN agencies, World Bank, national statistics agencies, NASA, NOAA and peer-reviewed institutions.",
-    "Format the answer with a short title, a clear explanation and useful key facts. Do not output raw JSON.",
+    "Format the answer with a short title, a clear explanation and useful key facts. Do not output raw JSON."
+  ].join("\n\n");
+
+  const input = [
     coordinates && Number.isFinite(coordinates.lat) && Number.isFinite(coordinates.lon)
       ? "The user's current map focus is approximately latitude " + coordinates.lat + ", longitude " + coordinates.lon + ". Use only if relevant."
       : "",
@@ -41,18 +44,22 @@ module.exports = async function handler(req, res) {
   ].filter(Boolean).join("\n\n");
 
   try {
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          tools: [{ google_search: {} }],
-          generationConfig: { temperature: 0.25, maxOutputTokens: 1800 }
-        })
-      }
-    );
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+        "Api-Revision": "2026-05-20"
+      },
+      body: JSON.stringify({
+        model: "gemini-3.5-flash-lite",
+        input,
+        system_instruction: systemInstruction,
+        tools: [{ type: "google_search" }],
+        generation_config: { max_output_tokens: 1800 },
+        store: false
+      })
+    });
 
     const payload = await response.json();
     if (!response.ok) {
@@ -60,15 +67,27 @@ module.exports = async function handler(req, res) {
       return res.status(response.status === 429 ? 429 : 502).json({ error: message });
     }
 
-    const candidate = payload?.candidates?.[0];
-    const answer = (candidate?.content?.parts || []).map(part => part.text || "").join("\n").trim();
-    if (!answer) return res.status(502).json({ error: "The AI provider returned an empty answer." });
+    const outputSteps = (payload?.steps || []).filter(step => step.type === "model_output");
+    const textBlocks = outputSteps.flatMap(step => step.content || []).filter(block => block.type === "text");
+    const answer = textBlocks.map(block => block.text || "").join("\n").trim();
 
-    const grounding = candidate?.groundingMetadata?.groundingChunks || [];
-    const sources = grounding.map(chunk => {
-      const web = chunk.web || {};
-      return web.uri ? { name: web.title || web.uri, url: web.uri } : null;
-    }).filter(Boolean);
+    if (!answer) {
+      const providerError = payload?.errors?.[0]?.message;
+      return res.status(502).json({ error: providerError || "The AI provider returned an empty answer." });
+    }
+
+    const sources = [];
+    const seen = new Set();
+    for (const block of textBlocks) {
+      for (const annotation of block.annotations || []) {
+        if (annotation.type !== "url_citation" || !annotation.url || seen.has(annotation.url)) continue;
+        seen.add(annotation.url);
+        sources.push({
+          name: annotation.title || annotation.url,
+          url: annotation.url
+        });
+      }
+    }
 
     return res.status(200).json({
       title: query.length > 72 ? query.slice(0, 69) + "…" : query,
