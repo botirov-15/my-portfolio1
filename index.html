@@ -125,7 +125,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
 
     .glass-nav {
-      background: rgba(12, 16, 30, 0.52);
+      background: rgba(12, 16, 30, 0.72);
       backdrop-filter: blur(24px) saturate(180%);
       -webkit-backdrop-filter: blur(24px) saturate(180%);
       border: 1px solid rgba(255, 255, 255, 0.12);
@@ -160,32 +160,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       width: max-content;
       animation: marqueeScroll 42s linear infinite;
     }
-    .tech-marquee-wrapper {
-      overflow-x: auto;
-      overflow-y: hidden;
-      cursor: grab;
-      touch-action: pan-y;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    .tech-marquee-wrapper::-webkit-scrollbar { display: none; }
-    .tech-marquee-wrapper.is-dragging { cursor: grabbing; }
     .tech-marquee-wrapper:hover .tech-marquee-track,
-    .tech-marquee-wrapper.is-dragging .tech-marquee-track,
     .tech-marquee-track.is-paused {
       animation-play-state: paused;
-    }
-    .project-carousel-viewport {
-      cursor: grab;
-      touch-action: pan-y;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    .project-carousel-viewport.is-dragging { cursor: grabbing; }
-    .project-carousel-viewport.is-dragging #projects-carousel-track {
-      transition: none !important;
     }
 
     /* Scroll reveal */
@@ -469,7 +446,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </div>
 
         <!-- Horizontal Carousel Viewport -->
-        <div id="projects-carousel-viewport" class="project-carousel-viewport overflow-hidden rounded-xl">
+        <div class="overflow-hidden rounded-xl">
           <div id="projects-carousel-track" class="flex gap-gutter-lg transition-transform duration-carousel-slide ease-carousel-slide">
             <!-- Rendered dynamically by JS (6 initial, up to 10) -->
           </div>
@@ -1217,31 +1194,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     });
 
     const techWrapper = document.querySelector(".tech-marquee-wrapper");
-    let techPointerStartX = 0;
-    let techScrollStart = 0;
-    let techDragging = false;
-
-    techWrapper.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "mouse" && event.button !== 0) return;
-      techDragging = true;
-      techPointerStartX = event.clientX;
-      techScrollStart = techWrapper.scrollLeft;
-      techWrapper.classList.add("is-dragging");
-      techWrapper.setPointerCapture(event.pointerId);
-      document.getElementById("tech-marquee-track").classList.add("is-paused");
-    });
-    techWrapper.addEventListener("pointermove", (event) => {
-      if (!techDragging) return;
-      techWrapper.scrollLeft = techScrollStart - (event.clientX - techPointerStartX);
-    });
-    const finishTechDrag = () => {
-      if (!techDragging) return;
-      techDragging = false;
-      techWrapper.classList.remove("is-dragging");
-      if (!isTechPaused) document.getElementById("tech-marquee-track").classList.remove("is-paused");
-    };
-    techWrapper.addEventListener("pointerup", finishTechDrag);
-    techWrapper.addEventListener("pointercancel", finishTechDrag);
     document.getElementById("tech-prev-btn").addEventListener("click", () => {
       techWrapper.scrollBy({ left: -340, behavior: "smooth" });
     });
@@ -1440,79 +1392,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         preloader.classList.add("opacity-0", "pointer-events-none");
         setTimeout(() => preloader.remove(), 450);
       }, 450);
-
-      // Projects carousel: auto-advance every 5 seconds, pause while the user interacts.
-      const projectViewport = document.getElementById("projects-carousel-viewport");
-      const projectTrack = document.getElementById("projects-carousel-track");
-      let projectPointerStartX = 0;
-      let projectPointerDeltaX = 0;
-      let projectDragging = false;
-      let suppressProjectClick = false;
-      let projectAutoPaused = false;
-      const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      const advanceProject = (direction = 1) => {
-        const visibleCount = showAllProjects ? projectsData.length : 6;
-        const maxIndex = Math.max(0, visibleCount - getSlidesPerView());
-        if (maxIndex < 1) return;
-        currentSlide = (currentSlide + direction + maxIndex + 1) % (maxIndex + 1);
-        updateCarouselPosition();
-      };
-
-      if (!prefersReducedMotion) {
-        window.setInterval(() => {
-          if (!projectAutoPaused && !projectDragging) advanceProject(1);
-        }, 5000);
-      }
-
-      projectViewport.addEventListener("mouseenter", () => { projectAutoPaused = true; });
-      projectViewport.addEventListener("mouseleave", () => { projectAutoPaused = false; });
-      projectViewport.addEventListener("focusin", () => { projectAutoPaused = true; });
-      projectViewport.addEventListener("focusout", () => { projectAutoPaused = false; });
-
-      projectViewport.addEventListener("pointerdown", (event) => {
-        if (event.pointerType === "mouse" && event.button !== 0) return;
-        projectDragging = true;
-        projectAutoPaused = true;
-        projectPointerStartX = event.clientX;
-        projectPointerDeltaX = 0;
-        projectViewport.classList.add("is-dragging");
-        projectViewport.setPointerCapture(event.pointerId);
-      });
-
-      projectViewport.addEventListener("pointermove", (event) => {
-        if (!projectDragging) return;
-        projectPointerDeltaX = event.clientX - projectPointerStartX;
-        if (Math.abs(projectPointerDeltaX) > 6) {
-          const firstSlide = projectTrack.querySelector(".project-slide");
-          if (!firstSlide) return;
-          const slideWidth = firstSlide.getBoundingClientRect().width + 24;
-          projectTrack.style.transform = \`translate3d(\${-(currentSlide * slideWidth) + projectPointerDeltaX}px, 0, 0)\`;
-        }
-      });
-
-      const finishProjectDrag = () => {
-        if (!projectDragging) return;
-        projectDragging = false;
-        projectViewport.classList.remove("is-dragging");
-        if (Math.abs(projectPointerDeltaX) > 45) {
-          const visibleCount = showAllProjects ? projectsData.length : 6;
-          const maxIndex = Math.max(0, visibleCount - getSlidesPerView());
-          currentSlide = Math.max(0, Math.min(maxIndex, currentSlide + (projectPointerDeltaX < 0 ? 1 : -1)));
-          suppressProjectClick = true;
-        }
-        projectTrack.style.transition = "";
-        updateCarouselPosition();
-        projectAutoPaused = false;
-      };
-      projectViewport.addEventListener("pointerup", finishProjectDrag);
-      projectViewport.addEventListener("pointercancel", finishProjectDrag);
-      projectViewport.addEventListener("click", (event) => {
-        if (!suppressProjectClick) return;
-        event.preventDefault();
-        event.stopPropagation();
-        suppressProjectClick = false;
-      }, true);
 
       // Initialize 3D canvases
       init3DScene("hero-3d-canvas", "hero");
